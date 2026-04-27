@@ -301,6 +301,81 @@ class Document(models.Model):
         
         return approvers
 
+    def get_current_approval_records(self):
+        if not self.current_node:
+            return ApprovalRecord.objects.none()
+        return self.approval_records.filter(
+            node=self.current_node,
+            action__in=['approve', 'reject']
+        )
+
+    def get_approved_count(self):
+        if not self.current_node:
+            return 0
+        return self.approval_records.filter(
+            node=self.current_node,
+            action='approve'
+        ).count()
+
+    def get_rejected_count(self):
+        if not self.current_node:
+            return 0
+        return self.approval_records.filter(
+            node=self.current_node,
+            action='reject'
+        ).count()
+
+    def get_remaining_approvers(self):
+        if not self.current_node:
+            return []
+        
+        all_approvers = self.get_approvers()
+        processed_approvers = self.get_current_approval_records().values_list('approver', flat=True)
+        
+        return [a for a in all_approvers if a.id not in processed_approvers]
+
+    def is_approval_complete(self):
+        if not self.current_node:
+            return True
+        
+        approval_mode = self.current_node.approval_mode
+        all_approvers = self.get_approvers()
+        
+        if not all_approvers:
+            return True
+        
+        rejected_count = self.get_rejected_count()
+        if rejected_count > 0:
+            return True
+        
+        if approval_mode == 'or':
+            return self.get_approved_count() >= 1
+        else:
+            return self.get_approved_count() >= len(all_approvers)
+
+    def is_approval_rejected(self):
+        if not self.current_node:
+            return False
+        return self.get_rejected_count() > 0
+
+    def get_approval_progress(self):
+        if not self.current_node:
+            return {'total': 0, 'approved': 0, 'rejected': 0, 'remaining': 0}
+        
+        all_approvers = self.get_approvers()
+        approved_count = self.get_approved_count()
+        rejected_count = self.get_rejected_count()
+        remaining_count = len(all_approvers) - approved_count - rejected_count
+        
+        return {
+            'total': len(all_approvers),
+            'approved': approved_count,
+            'rejected': rejected_count,
+            'remaining': max(0, remaining_count),
+            'mode': self.current_node.approval_mode,
+            'mode_display': self.current_node.get_approval_mode_display(),
+        }
+
 
 class ApprovalRecord(models.Model):
     ACTION_CHOICES = [

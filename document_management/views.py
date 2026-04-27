@@ -13,7 +13,7 @@ from .models import (
 from .forms import (
     DocumentForm, ApprovalActionForm, DocumentCCForm, DocumentSearchForm
 )
-from notification_system.utils import send_notification
+from notification_system.utils import send_notification, create_todo, resolve_pending_escalations
 
 
 @login_required
@@ -172,18 +172,117 @@ def document_submit(request, pk):
         
         approvers = document.get_approvers()
         for approver in approvers:
+            create_todo(
+                assignee=approver,
+                todo_type='document_approval',
+                title=f'公文审批：{document.title}',
+                description=f'您有新的公文需要审批：{document.title}\n公文类型：{document.get_document_type_display()}\n拟稿人：{document.author.name}',
+                priority=4 if document.priority >= 3 else 2,
+                due_date=document.approval_deadline,
+                related_type='document',
+                related_id=document.id
+            )
+            
             send_notification(
                 recipient=approver,
                 notification_type='document',
                 title='新公文待审批',
                 message=f'您有新的公文需要审批：{document.title}（{document.get_document_type_display()}）\n拟稿人：{document.author.name}\n请及时处理。',
                 send_email=True,
-                send_sms=document.priority >= 3
+                send_sms=document.priority >= 3,
+                send_wechat=document.priority >= 3
             )
     else:
         messages.warning(request, f'公文 "{document.title}" 因无需审批已自动通过。')
     
     return redirect('document_detail', pk=pk)
+
+
+def _check_user_already_approved(document, user):
+    return document.approval_records.filter(
+        node=document.current_node,
+        approver=user,
+        action__in=['approve', 'reject']
+    ).exists()
+
+
+def _move_to_next_node(document):
+    current_node = document.current_node
+    if not current_node:
+        document.status = 'approved'
+        document.approved_at = timezone.now()
+        document.current_node = None
+        document.save()
+        
+        resolve_pending_escalations(
+            related_type='document',
+            related_id=document.id,
+            resolved_by=None,
+            notes=f'公文审批通过，自动关闭督办记录'
+        )
+        return 'approved'
+    
+    workflow = current_node.workflow
+    next_nodes = workflow.nodes.filter(
+        order__gt=current_node.order,
+        node_type__in=['approval', 'end']
+    ).order_by('order')
+    
+    if not next_nodes.exists():
+        document.status = 'approved'
+        document.approved_at = timezone.now()
+        document.current_node = None
+        document.save()
+        
+        resolve_pending_escalations(
+            related_type='document',
+            related_id=document.id,
+            resolved_by=None,
+            notes=f'公文审批通过，自动关闭督办记录'
+        )
+        return 'approved'
+    
+    next_node = next_nodes.first()
+    
+    if next_node.node_type == 'end':
+        document.status = 'approved'
+        document.approved_at = timezone.now()
+        document.current_node = None
+        document.save()
+        
+        send_notification(
+            recipient=document.author,
+            notification_type='document',
+            title='公文审批通过',
+            message=f'恭喜！您的公文 "{document.title}" 已审批通过。',
+            send_email=True
+        )
+        
+        resolve_pending_escalations(
+            related_type='document',
+            related_id=document.id,
+            resolved_by=None,
+            notes=f'公文审批通过，自动关闭督办记录'
+        )
+        return 'approved'
+    else:
+        document.current_node = next_node
+        document.save()
+        
+        next_approvers = document.get_approvers()
+        for approver in next_approvers:
+            create_todo(
+                assignee=approver,
+                todo_type='document_approval',
+                title=f'公文审批：{document.title}',
+                description=f'您有新的公文需要审批：{document.title}\n公文类型：{document.get_document_type_display()}\n拟稿人：{document.author.name}',
+                priority=3 if document.priority >= 3 else 2,
+                due_date=document.approval_deadline,
+                related_type='document',
+                related_id=document.id
+            )
+        
+        return 'next_node'
 
 
 @login_required
@@ -197,6 +296,10 @@ def document_approve(request, pk):
     
     if document.status not in ['in_approval', 'escalated']:
         messages.error(request, '此公文不在待审批状态。')
+        return redirect('document_detail', pk=pk)
+    
+    if _check_user_already_approved(document, request.user):
+        messages.warning(request, '您已经审批过此公文，无需重复审批。')
         return redirect('document_detail', pk=pk)
     
     if request.method == 'POST':
@@ -222,75 +325,67 @@ def document_approve(request, pk):
                         recipient=document.author,
                         notification_type='document',
                         title='公文审批驳回',
-                        message=f'您的公文 "{document.title}" 已被驳回。\n审批意见：{comment}',
-                        send_email=True
+                        message=f'您的公文 "{document.title}" 已被驳回。\n审批人：{request.user.name}\n审批意见：{comment}',
+                        send_email=True,
+                        send_wechat=True
+                    )
+                    
+                    remaining_approvers = document.get_remaining_approvers()
+                    for approver in remaining_approvers:
+                        send_notification(
+                            recipient=approver,
+                            notification_type='document',
+                            title='公文已被驳回',
+                            message=f'公文 "{document.title}" 已被 {request.user.name} 驳回，无需继续审批。',
+                        )
+                    
+                    resolve_pending_escalations(
+                        related_type='document',
+                        related_id=document.id,
+                        resolved_by=request.user,
+                        notes=f'公文被驳回，关闭督办记录。驳回人：{request.user.name}，意见：{comment}'
                     )
                     
                     messages.success(request, '公文已驳回。')
                 
                 else:
-                    current_node = document.current_node
-                    if current_node:
-                        workflow = current_node.workflow
-                        next_nodes = workflow.nodes.filter(
-                            order__gt=current_node.order,
-                            node_type__in=['approval', 'end']
-                        ).order_by('order')
+                    if document.is_approval_complete():
+                        result = _move_to_next_node(document)
                         
-                        if next_nodes.exists():
-                            next_node = next_nodes.first()
-                            if next_node.node_type == 'end':
-                                document.status = 'approved'
-                                document.approved_at = timezone.now()
-                                document.current_node = None
-                                document.save()
-                                
-                                send_notification(
-                                    recipient=document.author,
-                                    notification_type='document',
-                                    title='公文审批通过',
-                                    message=f'恭喜！您的公文 "{document.title}" 已审批通过。',
-                                    send_email=True
-                                )
-                                
-                                messages.success(request, '公文已审批通过。')
-                            else:
-                                document.current_node = next_node
-                                document.save()
-                                
-                                next_approvers = document.get_approvers()
-                                for approver in next_approvers:
-                                    send_notification(
-                                        recipient=approver,
-                                        notification_type='document',
-                                        title='新公文待审批',
-                                        message=f'您有新的公文需要审批：{document.title}\n请及时处理。',
-                                        send_email=True
-                                    )
-                                
-                                messages.success(request, '审批通过，已流转至下一节点。')
-                        else:
-                            document.status = 'approved'
-                            document.approved_at = timezone.now()
-                            document.current_node = None
-                            document.save()
-                            
+                        if result == 'approved':
                             messages.success(request, '公文已审批通过。')
+                        else:
+                            messages.success(request, '审批通过，已流转至下一节点。')
                     else:
-                        document.status = 'approved'
-                        document.approved_at = timezone.now()
-                        document.save()
+                        approval_progress = document.get_approval_progress()
+                        remaining_count = approval_progress['remaining']
+                        mode_display = approval_progress['mode_display']
                         
-                        messages.success(request, '公文已审批通过。')
+                        messages.success(
+                            request, 
+                            f'您已通过审批。当前为{mode_display}模式，还需等待 {remaining_count} 位审批人完成审批。'
+                        )
+                        
+                        remaining_approvers = document.get_remaining_approvers()
+                        for approver in remaining_approvers:
+                            send_notification(
+                                recipient=approver,
+                                notification_type='document',
+                                title='提醒：公文待审批',
+                                message=f'{request.user.name} 已完成审批，公文 "{document.title}" 还需您的审批。\n请及时处理。',
+                            )
             
             return redirect('document_detail', pk=pk)
     else:
         form = ApprovalActionForm()
     
+    approval_progress = document.get_approval_progress()
+    
     context = {
         'form': form,
         'document': document,
         'title': '审批公文',
+        'approval_progress': approval_progress,
     }
     
     return render(request, 'documents/approval_form.html', context)

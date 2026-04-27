@@ -13,7 +13,7 @@ from .forms import (
     MeetingRoomForm, MeetingTopicForm, MeetingForm, 
     MeetingMinutesForm, CheckInForm
 )
-from notification_system.utils import send_notification
+from notification_system.utils import send_notification, create_todo
 
 
 @login_required

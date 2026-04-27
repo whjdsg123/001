@@ -183,6 +183,29 @@ class Driver(models.Model):
     def __str__(self):
         return self.name
 
+    def is_available(self, start_time, end_time, exclude_reservation_id=None):
+        if not self.is_active:
+            return False
+        
+        overlapping_reservations = VehicleReservation.objects.filter(
+            driver=self,
+            status__in=['approved', 'in_progress'],
+            start_time__lt=end_time,
+            end_time__gt=start_time
+        )
+        
+        if exclude_reservation_id:
+            overlapping_reservations = overlapping_reservations.exclude(id=exclude_reservation_id)
+        
+        return not overlapping_reservations.exists()
+
+    def get_upcoming_reservations(self, limit=5):
+        now = timezone.now()
+        return self.reservations.filter(
+            status__in=['approved', 'in_progress'],
+            end_time__gte=now
+        ).order_by('start_time')[:limit]
+
 
 class VehicleReservation(models.Model):
     STATUS_CHOICES = [

@@ -258,6 +258,41 @@ class NotificationLog(models.Model):
         return f'{self.get_level_display()} - {self.created_at.strftime("%Y-%m-%d %H:%M")}'
 
 
+class EscalationLevel(models.Model):
+    LEVEL_CHOICES = [
+        (1, '一级督办（本人提醒）'),
+        (2, '二级督办（直属上级）'),
+        (3, '三级督办（部门负责人）'),
+        (4, '四级督办（公司领导）'),
+    ]
+
+    level = models.IntegerField(
+        unique=True,
+        choices=LEVEL_CHOICES,
+        verbose_name='督办级别'
+    )
+    name = models.CharField(max_length=50, verbose_name='级别名称')
+    delay_hours = models.IntegerField(
+        default=0,
+        verbose_name='触发延迟（小时）',
+        help_text='超期后多少小时触发此级别督办'
+    )
+    notify_sms = models.BooleanField(default=False, verbose_name='是否发送短信')
+    notify_wechat = models.BooleanField(default=True, verbose_name='是否发送企业微信')
+    notify_email = models.BooleanField(default=True, verbose_name='是否发送邮件')
+    is_active = models.BooleanField(default=True, verbose_name='是否启用')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='创建时间')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='更新时间')
+
+    class Meta:
+        verbose_name = '督办级别配置'
+        verbose_name_plural = '督办级别配置管理'
+        ordering = ['level']
+
+    def __str__(self):
+        return f'{self.get_level_display()} - {self.name}'
+
+
 class EscalationRecord(models.Model):
     ESCALATION_TYPE_CHOICES = [
         ('document', '公文超期'),
@@ -277,6 +312,13 @@ class EscalationRecord(models.Model):
         choices=ESCALATION_TYPE_CHOICES,
         verbose_name='督办类型'
     )
+    escalation_level = models.ForeignKey(
+        EscalationLevel,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        verbose_name='督办级别'
+    )
     original_approver = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -293,6 +335,8 @@ class EscalationRecord(models.Model):
     message = models.TextField(verbose_name='督办内容')
     original_due_date = models.DateTimeField(verbose_name='原截止时间')
     escalation_date = models.DateTimeField(auto_now_add=True, verbose_name='督办时间')
+    related_type = models.CharField(max_length=50, blank=True, null=True, verbose_name='关联类型')
+    related_id = models.IntegerField(blank=True, null=True, verbose_name='关联ID')
     is_resolved = models.BooleanField(default=False, verbose_name='是否已处理')
     resolved_at = models.DateTimeField(null=True, blank=True, verbose_name='处理时间')
     resolved_by = models.ForeignKey(
@@ -320,3 +364,17 @@ class EscalationRecord(models.Model):
         self.resolved_by = resolved_by
         self.resolution_notes = notes
         self.save()
+
+    @classmethod
+    def get_pending_escalations(cls, related_type, related_id):
+        return cls.objects.filter(
+            related_type=related_type,
+            related_id=related_id,
+            is_resolved=False
+        )
+
+    @classmethod
+    def resolve_all_pending(cls, related_type, related_id, resolved_by, notes=''):
+        pending = cls.get_pending_escalations(related_type, related_id)
+        for record in pending:
+            record.resolve(resolved_by, notes)

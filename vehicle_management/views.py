@@ -16,7 +16,7 @@ from .forms import (
     VehicleFeedbackForm, VehicleMaintenanceForm,
     VehicleSearchForm, ReservationSearchForm
 )
-from notification_system.utils import send_notification
+from notification_system.utils import send_notification, create_todo
 
 
 @login_required
@@ -267,6 +267,14 @@ def reservation_approve(request, pk):
                         reservation.id
                     ):
                         messages.error(request, '所选车辆在该时间段已被占用，请驳回预约。')
+                        return redirect('reservation_detail', pk=pk)
+                    
+                    if reservation.driver and not reservation.driver.is_available(
+                        reservation.start_time,
+                        reservation.end_time,
+                        reservation.id
+                    ):
+                        messages.error(request, f'所选司机 {reservation.driver.name} 在该时间段已有其他安排，请重新选择司机或驳回预约。')
                         return redirect('reservation_detail', pk=pk)
                     
                     reservation.status = 'approved'

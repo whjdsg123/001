@@ -21,6 +21,9 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'crispy_forms',
     'crispy_bootstrap4',
+    'django_q',
+    'django_celery_results',
+    'django_celery_beat',
     'users_management',
     'meeting_management',
     'document_management',
@@ -125,4 +128,46 @@ SMS = {
     'ACCESS_KEY_SECRET': os.getenv('SMS_ACCESS_KEY_SECRET', ''),
     'SIGN_NAME': os.getenv('SMS_SIGN_NAME', ''),
     'TEMPLATE_CODE': os.getenv('SMS_TEMPLATE_CODE', ''),
+    'SDK_APP_ID': os.getenv('SMS_SDK_APP_ID', ''),
 }
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/0'),
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
+}
+
+Q_CLUSTER = {
+    'name': 'admin_system',
+    'workers': 4,
+    'recycle': 500,
+    'timeout': 60,
+    'compress': True,
+    'save_limit': 250,
+    'queue_limit': 500,
+    'cpu_affinity': 1,
+    'label': 'Django Q',
+    'redis': {
+        'host': os.getenv('REDIS_HOST', '127.0.0.1'),
+        'port': int(os.getenv('REDIS_PORT', 6379)),
+        'db': int(os.getenv('REDIS_DB', 0)),
+        'password': os.getenv('REDIS_PASSWORD', ''),
+        'socket_timeout': 5,
+        'charset': 'utf-8',
+        'errors': 'strict',
+    }
+}
+
+CELERY_BROKER_URL = os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/0')
+CELERY_RESULT_BACKEND = 'django-db'
+CELERY_CACHE_BACKEND = 'default'
+CELERY_ACCEPT_CONTENT = ['application/json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = 'Asia/Shanghai'
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 30 * 60
