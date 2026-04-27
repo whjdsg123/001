@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}仪表板 - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>
+        <i class="fas fa-tachometer-alt"></i> 仪表板
+        <small class="text-muted">欢迎回来，{{ user.name }}</small>
+    </h1>
+</div>
+
+<div class="row">
+    <div class="col-lg-3 col-md-6 col-sm-12">
+        <div class="card bg-primary text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-bell fa-3x mb-3"></i>
+                <div class="stat-number">{{ unread_count }}</div>
+                <div class="stat-label">未读通知</div>
+            </div>
+            <a href="{% url 'notification_system:notification_list' %}" class="card-footer text-white text-center">
+                查看全部 <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 col-sm-12">
+        <div class="card bg-warning text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-clipboard-list fa-3x mb-3"></i>
+                <div class="stat-number">{{ pending_count }}</div>
+                <div class="stat-label">待办事项</div>
+            </div>
+            <a href="{% url 'notification_system:todo_list' %}" class="card-footer text-white text-center">
+                查看全部 <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 col-sm-12">
+        <div class="card bg-danger text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-exclamation-triangle fa-3x mb-3"></i>
+                <div class="stat-number">{{ urgent_count }}</div>
+                <div class="stat-label">紧急通知</div>
+            </div>
+            <a href="{% url 'notification_system:notification_list' %}?filter=urgent" class="card-footer text-white text-center">
+                查看全部 <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+    
+    <div class="col-lg-3 col-md-6 col-sm-12">
+        <div class="card bg-info text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-clock fa-3x mb-3"></i>
+                <div class="stat-number">{{ overdue_count }}</div>
+                <div class="stat-label">超期待办</div>
+            </div>
+            <a href="{% url 'notification_system:todo_list' %}?filter=overdue" class="card-footer text-white text-center">
+                查看全部 <i class="fas fa-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="fas fa-bell"></i> 最新通知</h5>
+                <a href="{% url 'notification_system:notification_list' %}" class="btn btn-sm btn-outline-primary">
+                    查看全部
+                </a>
+            </div>
+            <div class="card-body">
+                {% if unread_notifications %}
+                <div class="list-group list-group-flush">
+                    {% for notification in unread_notifications %}
+                    <a href="{% url 'notification_system:notification_detail' pk=notification.pk %}" 
+                       class="list-group-item list-group-item-action {% if notification.is_urgent %}list-group-item-danger{% endif %}">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">
+                                {% if notification.is_urgent %}
+                                <span class="badge badge-danger mr-1">紧急</span>
+                                {% endif %}
+                                {{ notification.title }}
+                            </h6>
+                            <small class="text-muted">
+                                {{ notification.created_at|timesince }}前
+                            </small>
+                        </div>
+                        <p class="mb-1 text-truncate">{{ notification.message }}</p>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                    <p class="text-muted">暂无未读通知</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="fas fa-clipboard-list"></i> 待办事项</h5>
+                <a href="{% url 'notification_system:todo_list' %}" class="btn btn-sm btn-outline-primary">
+                    查看全部
+                </a>
+            </div>
+            <div class="card-body">
+                {% if pending_todos %}
+                <div class="list-group list-group-flush">
+                    {% for todo in pending_todos %}
+                    <a href="{% url 'notification_system:todo_detail' pk=todo.pk %}" 
+                       class="list-group-item list-group-item-action {% if todo.is_overdue %}list-group-item-danger{% endif %}">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">
+                                <span class="badge 
+                                    {% if todo.priority == 1 %}badge-secondary
+                                    {% elif todo.priority == 2 %}badge-primary
+                                    {% elif todo.priority == 3 %}badge-warning
+                                    {% else %}badge-danger{% endif %} mr-1">
+                                    {{ todo.get_priority_display }}
+                                </span>
+                                {{ todo.title }}
+                            </h6>
+                            <small class="text-muted">
+                                {% if todo.due_date %}
+                                截止：{{ todo.due_date|date:"Y-m-d" }}
+                                {% else %}
+                                无截止时间
+                                {% endif %}
+                            </small>
+                        </div>
+                        <p class="mb-1 text-muted text-truncate">{{ todo.description }}</p>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <i class="fas fa-check-circle text-success fa-3x mb-3"></i>
+                    <p class="text-muted">暂无待办事项</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-lg-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-link"></i> 快捷操作</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'meeting_management:meeting_create' %}" class="btn btn-outline-primary btn-block">
+                            <i class="fas fa-calendar-plus fa-2x mb-2 d-block"></i>
+                            新建会议
+                        </a>
+                    </div>
+                    
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'document_management:document_create' %}" class="btn btn-outline-success btn-block">
+                            <i class="fas fa-file-signature fa-2x mb-2 d-block"></i>
+                            新建公文
+                        </a>
+                    </div>
+                    
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'office_supplies:request_create' %}" class="btn btn-outline-info btn-block">
+                            <i class="fas fa-shopping-cart fa-2x mb-2 d-block"></i>
+                            申领用品
+                        </a>
+                    </div>
+                    
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'vehicle_management:reservation_create' %}" class="btn btn-outline-warning btn-block">
+                            <i class="fas fa-car-side fa-2x mb-2 d-block"></i>
+                            预约车辆
+                        </a>
+                    </div>
+                    
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'meeting_management:topic_create' %}" class="btn btn-outline-secondary btn-block">
+                            <i class="fas fa-lightbulb fa-2x mb-2 d-block"></i>
+                            提交议题
+                        </a>
+                    </div>
+                    
+                    <div class="col-lg-2 col-md-4 col-sm-6 mb-3">
+                        <a href="{% url 'users_management:profile' %}" class="btn btn-outline-dark btn-block">
+                            <i class="fas fa-user-cog fa-2x mb-2 d-block"></i>
+                            个人设置
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
