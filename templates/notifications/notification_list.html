@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}通知中心 - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-bell"></i> 通知中心</h1>
+    <a href="#" class="btn btn-outline-primary">
+        <i class="fas fa-check-double"></i> 全部标记已读
+    </a>
+</div>
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'all' or not request.GET.filter %}active{% endif %}" 
+           href="{% url 'notification_system:notification_list' %}?filter=all">
+            <i class="fas fa-list"></i> 全部通知
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'unread' %}active{% endif %}" 
+           href="{% url 'notification_system:notification_list' %}?filter=unread">
+            <i class="fas fa-envelope"></i> 未读
+            {% if unread_count > 0 %}
+            <span class="badge badge-danger ml-1">{{ unread_count }}</span>
+            {% endif %}
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'urgent' %}active{% endif %}" 
+           href="{% url 'notification_system:notification_list' %}?filter=urgent">
+            <i class="fas fa-exclamation-circle"></i> 紧急
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'read' %}active{% endif %}" 
+           href="{% url 'notification_system:notification_list' %}?filter=read">
+            <i class="fas fa-envelope-open"></i> 已读
+        </a>
+    </li>
+</ul>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if notifications %}
+        <div class="list-group list-group-flush">
+            {% for notification in notifications %}
+            <a href="{% url 'notification_system:notification_detail' pk=notification.pk %}" 
+               class="list-group-item list-group-item-action 
+               {% if not notification.is_read %}bg-light{% endif %}
+               {% if notification.is_urgent %}list-group-item-danger{% endif %}">
+                <div class="d-flex w-100 justify-content-between align-items-start">
+                    <div>
+                        <h6 class="mb-1">
+                            {% if not notification.is_read %}
+                            <span class="badge badge-primary mr-1">新</span>
+                            {% endif %}
+                            {% if notification.is_urgent %}
+                            <span class="badge badge-danger mr-1">紧急</span>
+                            {% endif %}
+                            {{ notification.title }}
+                        </h6>
+                        <p class="mb-1 text-muted text-truncate" style="max-width: 600px;">
+                            {{ notification.message }}
+                        </p>
+                        <small class="text-muted">
+                            <i class="far fa-clock"></i> 
+                            {{ notification.created_at|date:"Y-m-d H:i" }}
+                            {% if notification.notification_type %}
+                            &nbsp;&nbsp;|&nbsp;&nbsp;
+                            <i class="fas fa-tag"></i> {{ notification.get_notification_type_display }}
+                            {% endif %}
+                        </small>
+                    </div>
+                    <div class="ml-2">
+                        {% if not notification.is_read %}
+                        <i class="fas fa-circle text-primary" style="font-size: 8px;"></i>
+                        {% endif %}
+                    </div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        
+        {% if notifications.has_other_pages %}
+        <nav aria-label="Page navigation" class="mt-4 p-3">
+            <ul class="pagination justify-content-center">
+                {% if notifications.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ notifications.previous_page_number }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+                
+                {% for num in notifications.paginator.page_range %}
+                    {% if notifications.number == num %}
+                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                    {% elif num > notifications.number|add:'-3' and num < notifications.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if notifications.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ notifications.next_page_number }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ notifications.paginator.num_pages }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-bell-slash text-muted fa-4x mb-3"></i>
+            <p class="text-muted">暂无通知</p>
+            <a href="{% url 'notification_system:dashboard' %}" class="btn btn-primary">
+                <i class="fas fa-home"></i> 返回首页
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
