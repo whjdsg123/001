@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}会议列表 - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-calendar-alt"></i> 会议管理</h1>
+    <div class="btn-group">
+        <a href="{% url 'meeting_management:topic_create' %}" class="btn btn-outline-secondary">
+            <i class="fas fa-lightbulb"></i> 提交议题
+        </a>
+        <a href="{% url 'meeting_management:meeting_create' %}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> 新建会议
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="form-inline">
+            <div class="form-group mr-3 mb-2">
+                <label class="sr-only" for="keyword">关键词</label>
+                <input type="text" class="form-control" id="keyword" name="keyword" 
+                       placeholder="搜索会议标题..." value="{{ request.GET.keyword|default:'' }}">
+            </div>
+            <div class="form-group mr-3 mb-2">
+                <label class="sr-only" for="status">状态</label>
+                <select class="form-control" id="status" name="status">
+                    <option value="">全部状态</option>
+                    <option value="draft" {% if request.GET.status == 'draft' %}selected{% endif %}>草稿</option>
+                    <option value="scheduled" {% if request.GET.status == 'scheduled' %}selected{% endif %}>已排期</option>
+                    <option value="in_progress" {% if request.GET.status == 'in_progress' %}selected{% endif %}>进行中</option>
+                    <option value="completed" {% if request.GET.status == 'completed' %}selected{% endif %}>已完成</option>
+                    <option value="cancelled" {% if request.GET.status == 'cancelled' %}selected{% endif %}>已取消</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary mb-2">
+                <i class="fas fa-search"></i> 搜索
+            </button>
+            <a href="{% url 'meeting_management:meeting_list' %}" class="btn btn-secondary mb-2 ml-2">
+                <i class="fas fa-redo"></i> 重置
+            </a>
+        </form>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'all' or not request.GET.filter %}active{% endif %}" 
+           href="{% url 'meeting_management:meeting_list' %}?filter=all">
+            <i class="fas fa-list"></i> 全部会议
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'upcoming' %}active{% endif %}" 
+           href="{% url 'meeting_management:meeting_list' %}?filter=upcoming">
+            <i class="fas fa-calendar"></i> 即将召开
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'today' %}active{% endif %}" 
+           href="{% url 'meeting_management:meeting_list' %}?filter=today">
+            <i class="fas fa-clock"></i> 今日会议
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'my' %}active{% endif %}" 
+           href="{% url 'meeting_management:meeting_list' %}?filter=my">
+            <i class="fas fa-user"></i> 我的会议
+        </a>
+    </li>
+</ul>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if meetings %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped">
+                <thead class="thead-light">
+                    <tr>
+                        <th>会议编号</th>
+                        <th>会议标题</th>
+                        <th>会议时间</th>
+                        <th>会议室</th>
+                        <th>主持人</th>
+                        <th>出席率</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for meeting in meetings %}
+                    <tr>
+                        <td>{{ meeting.meeting_number|default:'-' }}</td>
+                        <td>
+                            <a href="{% url 'meeting_management:meeting_detail' pk=meeting.pk %}">
+                                {% if meeting.is_urgent %}
+                                <span class="text-danger"><i class="fas fa-exclamation-circle"></i></span>
+                                {% endif %}
+                                {{ meeting.title }}
+                            </a>
+                        </td>
+                        <td>
+                            <i class="far fa-clock"></i> 
+                            {{ meeting.start_time|date:"Y-m-d H:i" }}
+                            <br>
+                            <small class="text-muted">
+                                至 {{ meeting.end_time|date:"H:i" }}
+                            </small>
+                        </td>
+                        <td>{{ meeting.room.name|default:'-' }}</td>
+                        <td>{{ meeting.chairperson.name|default:'-' }}</td>
+                        <td>
+                            {% if meeting.attendance_count > 0 %}
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar 
+                                    {% if meeting.attendance_rate >= 80 %}bg-success
+                                    {% elif meeting.attendance_rate >= 60 %}bg-warning
+                                    {% else %}bg-danger{% endif %}" 
+                                     role="progressbar" 
+                                     style="width: {{ meeting.attendance_rate }}%"
+                                     aria-valuenow="{{ meeting.attendance_rate }}" 
+                                     aria-valuemin="0" aria-valuemax="100">
+                                    {{ meeting.attendance_rate }}%
+                                </div>
+                            </div>
+                            <small class="text-muted">
+                                {{ meeting.attendance_count }}/{{ meeting.total_attendees }}人
+                            </small>
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="status-badge 
+                                {% if meeting.status == 'draft' %}status-draft
+                                {% elif meeting.status == 'scheduled' %}status-pending
+                                {% elif meeting.status == 'in_progress' %}status-pending
+                                {% elif meeting.status == 'completed' %}status-approved
+                                {% elif meeting.status == 'cancelled' %}status-cancelled{% endif %}">
+                                {{ meeting.get_status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="btn-group">
+                                <a href="{% url 'meeting_management:meeting_detail' pk=meeting.pk %}" 
+                                   class="btn btn-sm btn-outline-primary" title="查看详情">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                {% if meeting.status == 'draft' %}
+                                <a href="#" class="btn btn-sm btn-outline-secondary" title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                {% endif %}
+                                {% if meeting.status == 'scheduled' %}
+                                <a href="#" class="btn btn-sm btn-outline-warning" title="签到二维码">
+                                    <i class="fas fa-qrcode"></i>
+                                </a>
+                                {% endif %}
+                                {% if meeting.status == 'completed' and not meeting.minutes %}
+                                <a href="#" class="btn btn-sm btn-outline-info" title="添加纪要">
+                                    <i class="fas fa-file-alt"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if meetings.has_other_pages %}
+        <nav aria-label="Page navigation" class="mt-4 p-3">
+            <ul class="pagination justify-content-center">
+                {% if meetings.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ meetings.previous_page_number }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+                
+                {% for num in meetings.paginator.page_range %}
+                    {% if meetings.number == num %}
+                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                    {% elif num > meetings.number|add:'-3' and num < meetings.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if meetings.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ meetings.next_page_number }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ meetings.paginator.num_pages }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-calendar-alt text-muted fa-4x mb-3"></i>
+            <p class="text-muted">暂无会议数据</p>
+            <a href="{% url 'meeting_management:meeting_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> 新建第一个会议
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

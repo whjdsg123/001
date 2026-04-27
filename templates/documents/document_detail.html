@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+
+{% block title %}{{ document.title }} - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>
+        <i class="fas fa-file-alt"></i> {{ document.title }}
+        <span class="badge 
+            {% if document.status == 'draft' %}badge-secondary
+            {% elif document.status == 'submitted' or document.status == 'in_approval' %}badge-warning
+            {% elif document.status == 'approved' %}badge-success
+            {% elif document.status == 'rejected' %}badge-danger
+            {% elif document.status == 'escalated' %}badge-danger
+            {% elif document.status == 'archived' %}badge-info{% endif %} ml-2">
+            {{ document.get_status_display }}
+        </span>
+    </h1>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-info-circle"></i> 公文信息</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th style="width: 120px;">公文编号：</th>
+                                <td>{{ document.document_number|default:'-' }}</td>
+                            </tr>
+                            <tr>
+                                <th>公文类型：</th>
+                                <td>{{ document.get_document_type_display }}</td>
+                            </tr>
+                            <tr>
+                                <th>拟稿人：</th>
+                                <td>{{ document.author.name }}</td>
+                            </tr>
+                            <tr>
+                                <th>所属部门：</th>
+                                <td>{{ document.department.name|default:'-' }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th style="width: 120px;">优先级：</th>
+                                <td>
+                                    <span class="badge 
+                                        {% if document.priority == 1 %}badge-secondary
+                                        {% elif document.priority == 2 %}badge-primary
+                                        {% elif document.priority == 3 %}badge-warning
+                                        {% else %}badge-danger{% endif %}">
+                                        {{ document.get_priority_display }}
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>创建时间：</th>
+                                <td>{{ document.created_at|date:"Y-m-d H:i" }}</td>
+                            </tr>
+                            <tr>
+                                <th>提交时间：</th>
+                                <td>{{ document.submitted_at|date:"Y-m-d H:i"|default:'-' }}</td>
+                            </tr>
+                            <tr>
+                                <th>要求完成时间：</th>
+                                <td>
+                                    {{ document.due_date|date:"Y-m-d"|default:'-' }}
+                                    {% if document.is_overdue %}
+                                    <span class="text-danger ml-2"><i class="fas fa-exclamation-circle"></i> 已超期</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                
+                <hr>
+                
+                <h6 class="font-weight-bold">公文内容：</h6>
+                <div class="border p-3 bg-light">
+                    {{ document.content|linebreaks }}
+                </div>
+                
+                {% if document.attachment %}
+                <hr>
+                <h6 class="font-weight-bold">附件：</h6>
+                <div class="alert alert-info">
+                    <i class="fas fa-paperclip"></i> 
+                    <a href="{{ document.attachment.url }}" target="_blank">
+                        {{ document.attachment.name }}
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-history"></i> 审批记录</h5>
+            </div>
+            <div class="card-body">
+                {% if approval_records %}
+                <div class="timeline">
+                    {% for record in approval_records %}
+                    <div class="timeline-item">
+                        <div class="timeline-time">
+                            <i class="far fa-clock"></i> 
+                            {{ record.action_time|date:"Y-m-d H:i" }}
+                        </div>
+                        <div class="timeline-content">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <strong>{{ record.approver.name }}</strong>
+                                    <span class="text-muted">({{ record.approver.position_level.name|default:'-' }})</span>
+                                </div>
+                                <span class="badge 
+                                    {% if record.status == 'pending' %}badge-secondary
+                                    {% elif record.status == 'approved' %}badge-success
+                                    {% elif record.status == 'rejected' %}badge-danger{% endif %}">
+                                    {{ record.get_status_display }}
+                                </span>
+                            </div>
+                            {% if record.comment %}
+                            <p class="mb-0 mt-2 text-muted">{{ record.comment }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <p class="text-muted">暂无审批记录</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-route"></i> 审批流程</h5>
+            </div>
+            <div class="card-body">
+                {% if flow_nodes %}
+                <div class="list-group">
+                    {% for node in flow_nodes %}
+                    <div class="list-group-item 
+                        {% if node == document.current_node %}list-group-item-warning{% endif %}">
+                        <div class="d-flex w-100 justify-content-between align-items-center">
+                            <div>
+                                {% if node == document.current_node %}
+                                <i class="fas fa-play-circle text-warning"></i>
+                                {% elif node.order < document.current_node.order %}
+                                <i class="fas fa-check-circle text-success"></i>
+                                {% else %}
+                                <i class="far fa-circle text-muted"></i>
+                                {% endif %}
+                                <strong class="ml-2">{{ node.name }}</strong>
+                            </div>
+                            <span class="badge 
+                                {% if node.approval_type == 'and' %}badge-info
+                                {% else %}badge-secondary{% endif %}">
+                                {% if node.approval_type == 'and' %}会签{% else %}或签{% endif %}
+                            </span>
+                        </div>
+                        <small class="text-muted d-block mt-2">
+                            审批人：{% for approver in node.approvers.all %}
+                                {{ approver.name }}{% if not forloop.last %}、{% endif %}
+                            {% empty %}
+                                未指定
+                            {% endfor %}
+                        </small>
+                        
+                        {% if node == document.current_node and node.approval_type == 'and' %}
+                        <div class="mt-2">
+                            {% with progress=document.get_approval_progress %}
+                            <div class="progress">
+                                <div class="progress-bar bg-success" role="progressbar" 
+                                     style="width: {{ progress.percentage }}%"
+                                     aria-valuenow="{{ progress.approved }}" 
+                                     aria-valuemin="0" aria-valuemax="{{ progress.total }}">
+                                    {{ progress.approved }}/{{ progress.total }}
+                                </div>
+                            </div>
+                            <small class="text-muted">
+                                已通过: {{ progress.approved }}人 | 待审批: {{ progress.remaining }}人
+                            </small>
+                            {% endwith %}
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <p class="text-muted">暂无审批流程</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="fas fa-cogs"></i> 操作</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    {% if document.status == 'draft' and document.author == user %}
+                    <a href="{% url 'document_management:document_edit' pk=document.pk %}" 
+                       class="btn btn-outline-secondary btn-block">
+                        <i class="fas fa-edit"></i> 编辑公文
+                    </a>
+                    <a href="{% url 'document_management:document_submit' pk=document.pk %}" 
+                       class="btn btn-primary btn-block"
+                       onclick="return confirm('确定要提交此公文吗？')">
+                        <i class="fas fa-paper-plane"></i> 提交审批
+                    </a>
+                    {% endif %}
+                    
+                    {% if document.status in 'in_approval,escalated' %}
+                        {% if user in document.get_approvers %}
+                            {% with user_approved=document.get_current_approval_records|filter_by_approver:user|first %}
+                            {% if not user_approved or user_approved.status == 'pending' %}
+                            <a href="{% url 'document_management:document_approve' pk=document.pk %}" 
+                               class="btn btn-warning btn-block">
+                                <i class="fas fa-check-double"></i> 审批
+                            </a>
+                            {% else %}
+                            <div class="alert alert-info mb-0">
+                                <i class="fas fa-info-circle"></i> 您已完成审批
+                            </div>
+                            {% endif %}
+                            {% endwith %}
+                        {% endif %}
+                    {% endif %}
+                    
+                    {% if document.status == 'approved' and user.is_staff %}
+                    <a href="#" class="btn btn-success btn-block">
+                        <i class="fas fa-archive"></i> 归档
+                    </a>
+                    {% endif %}
+                    
+                    <a href="{% url 'document_management:document_list' %}" 
+                       class="btn btn-outline-secondary btn-block">
+                        <i class="fas fa-arrow-left"></i> 返回列表
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        {% if escalations %}
+        <div class="card mt-4">
+            <div class="card-header bg-danger text-white">
+                <h5 class="mb-0"><i class="fas fa-exclamation-triangle"></i> 督办记录</h5>
+            </div>
+            <div class="card-body">
+                <div class="list-group">
+                    {% for escalation in escalations %}
+                    <div class="list-group-item {% if escalation.is_active %}list-group-item-danger{% endif %}">
+                        <div class="d-flex w-100 justify-content-between">
+                            <strong>第{{ escalation.escalation_level }}级督办</strong>
+                            <span class="badge 
+                                {% if escalation.is_active %}badge-danger{% else %}badge-success{% endif %}">
+                                {{ escalation.is_active|yesno:'处理中,已关闭' }}
+                            </span>
+                        </div>
+                        <small class="text-muted d-block">
+                            督办人：{{ escalation.escalated_to.name }}
+                        </small>
+                        <small class="text-muted">
+                            创建时间：{{ escalation.created_at|date:"Y-m-d H:i" }}
+                        </small>
+                        {% if escalation.resolved_at %}
+                        <small class="text-success d-block">
+                            关闭时间：{{ escalation.resolved_at|date:"Y-m-d H:i" }}
+                        </small>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(function() {
+    $('.timeline').css('max-height', '400px').css('overflow-y', 'auto');
+});
+</script>
+{% endblock %}

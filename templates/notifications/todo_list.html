@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block title %}待办事项 - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-clipboard-list"></i> 待办事项</h1>
+    <a href="#" class="btn btn-outline-primary">
+        <i class="fas fa-plus"></i> 新建待办
+    </a>
+</div>
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'all' or not request.GET.filter %}active{% endif %}" 
+           href="{% url 'notification_system:todo_list' %}?filter=all">
+            <i class="fas fa-list"></i> 全部待办
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'pending' %}active{% endif %}" 
+           href="{% url 'notification_system:todo_list' %}?filter=pending">
+            <i class="fas fa-clock"></i> 待处理
+            {% if pending_count > 0 %}
+            <span class="badge badge-warning ml-1">{{ pending_count }}</span>
+            {% endif %}
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'in_progress' %}active{% endif %}" 
+           href="{% url 'notification_system:todo_list' %}?filter=in_progress">
+            <i class="fas fa-spinner"></i> 进行中
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'overdue' %}active{% endif %}" 
+           href="{% url 'notification_system:todo_list' %}?filter=overdue">
+            <i class="fas fa-exclamation-circle"></i> 已超期
+            {% if overdue_count > 0 %}
+            <span class="badge badge-danger ml-1">{{ overdue_count }}</span>
+            {% endif %}
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'completed' %}active{% endif %}" 
+           href="{% url 'notification_system:todo_list' %}?filter=completed">
+            <i class="fas fa-check-circle"></i> 已完成
+        </a>
+    </li>
+</ul>
+
+<div class="row">
+    <div class="col-lg-4 mb-4">
+        <div class="card bg-warning text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-clock fa-3x mb-3"></i>
+                <div class="stat-number">{{ pending_count }}</div>
+                <div class="stat-label">待处理</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4 mb-4">
+        <div class="card bg-danger text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-exclamation-triangle fa-3x mb-3"></i>
+                <div class="stat-number">{{ overdue_count }}</div>
+                <div class="stat-label">已超期</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4 mb-4">
+        <div class="card bg-success text-white">
+            <div class="card-body stat-card">
+                <i class="fas fa-check-circle fa-3x mb-3"></i>
+                <div class="stat-number">{{ completed_count }}</div>
+                <div class="stat-label">已完成</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if todos %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped">
+                <thead class="thead-light">
+                    <tr>
+                        <th>优先级</th>
+                        <th>标题</th>
+                        <th>类型</th>
+                        <th>状态</th>
+                        <th>截止时间</th>
+                        <th>创建时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for todo in todos %}
+                    <tr {% if todo.is_overdue %}class="urgent-highlight"{% endif %}>
+                        <td>
+                            <span class="badge 
+                                {% if todo.priority == 1 %}badge-secondary
+                                {% elif todo.priority == 2 %}badge-primary
+                                {% elif todo.priority == 3 %}badge-warning
+                                {% else %}badge-danger{% endif %}">
+                                {{ todo.get_priority_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{% url 'notification_system:todo_detail' pk=todo.pk %}">
+                                {% if todo.is_overdue %}
+                                <i class="fas fa-exclamation-circle text-danger"></i>
+                                {% endif %}
+                                {{ todo.title }}
+                            </a>
+                        </td>
+                        <td>{{ todo.get_todo_type_display }}</td>
+                        <td>
+                            <span class="status-badge 
+                                {% if todo.status == 'pending' %}status-pending
+                                {% elif todo.status == 'in_progress' %}status-pending
+                                {% elif todo.status == 'completed' %}status-approved
+                                {% elif todo.status == 'cancelled' %}status-cancelled{% endif %}">
+                                {{ todo.get_status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if todo.due_date %}
+                            {{ todo.due_date|date:"Y-m-d H:i" }}
+                            {% if todo.is_overdue %}
+                            <span class="text-danger ml-1">
+                                <i class="fas fa-exclamation-circle"></i> 超期
+                            </span>
+                            {% endif %}
+                            {% else %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ todo.created_at|date:"Y-m-d H:i" }}</td>
+                        <td>
+                            <div class="btn-group">
+                                <a href="{% url 'notification_system:todo_detail' pk=todo.pk %}" 
+                                   class="btn btn-sm btn-outline-primary" title="查看详情">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                {% if todo.status in 'pending,in_progress' %}
+                                <a href="#" class="btn btn-sm btn-outline-success" title="标记完成">
+                                    <i class="fas fa-check"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if todos.has_other_pages %}
+        <nav aria-label="Page navigation" class="mt-4 p-3">
+            <ul class="pagination justify-content-center">
+                {% if todos.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ todos.previous_page_number }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+                
+                {% for num in todos.paginator.page_range %}
+                    {% if todos.number == num %}
+                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                    {% elif num > todos.number|add:'-3' and num < todos.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if todos.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ todos.next_page_number }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ todos.paginator.num_pages }}{% if request.GET.filter %}&filter={{ request.GET.filter }}{% endif %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-clipboard-check text-success fa-4x mb-3"></i>
+            <p class="text-muted">暂无待办事项</p>
+            <a href="{% url 'notification_system:dashboard' %}" class="btn btn-primary">
+                <i class="fas fa-home"></i> 返回首页
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

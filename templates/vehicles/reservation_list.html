@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+
+{% block title %}车辆预约 - 企业行政管理系统{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-center">
+    <h1><i class="fas fa-car"></i> 车辆预约</h1>
+    <div class="btn-group">
+        <a href="{% url 'vehicle_management:vehicle_list' %}" class="btn btn-outline-secondary">
+            <i class="fas fa-car-side"></i> 车辆列表
+        </a>
+        <a href="{% url 'vehicle_management:reservation_create' %}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> 预约车辆
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="form-inline">
+            <div class="form-group mr-3 mb-2">
+                <label class="sr-only" for="keyword">关键词</label>
+                <input type="text" class="form-control" id="keyword" name="keyword" 
+                       placeholder="搜索车牌号或目的地..." value="{{ request.GET.keyword|default:'' }}">
+            </div>
+            <div class="form-group mr-3 mb-2">
+                <label class="sr-only" for="status">状态</label>
+                <select class="form-control" id="status" name="status">
+                    <option value="">全部状态</option>
+                    <option value="pending" {% if request.GET.status == 'pending' %}selected{% endif %}>待审批</option>
+                    <option value="approved" {% if request.GET.status == 'approved' %}selected{% endif %}>已批准</option>
+                    <option value="in_use" {% if request.GET.status == 'in_use' %}selected{% endif %}>使用中</option>
+                    <option value="completed" {% if request.GET.status == 'completed' %}selected{% endif %}>已完成</option>
+                    <option value="rejected" {% if request.GET.status == 'rejected' %}selected{% endif %}>已拒绝</option>
+                    <option value="cancelled" {% if request.GET.status == 'cancelled' %}selected{% endif %}>已取消</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary mb-2">
+                <i class="fas fa-search"></i> 搜索
+            </button>
+            <a href="{% url 'vehicle_management:reservation_list' %}" class="btn btn-secondary mb-2 ml-2">
+                <i class="fas fa-redo"></i> 重置
+            </a>
+        </form>
+    </div>
+</div>
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'all' or not request.GET.filter %}active{% endif %}" 
+           href="{% url 'vehicle_management:reservation_list' %}?filter=all">
+            <i class="fas fa-list"></i> 全部预约
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'pending' %}active{% endif %}" 
+           href="{% url 'vehicle_management:reservation_list' %}?filter=pending">
+            <i class="fas fa-clock"></i> 待审批
+            {% if pending_count > 0 %}
+            <span class="badge badge-warning ml-1">{{ pending_count }}</span>
+            {% endif %}
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'upcoming' %}active{% endif %}" 
+           href="{% url 'vehicle_management:reservation_list' %}?filter=upcoming">
+            <i class="fas fa-calendar"></i> 即将使用
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if request.GET.filter == 'my' %}active{% endif %}" 
+           href="{% url 'vehicle_management:reservation_list' %}?filter=my">
+            <i class="fas fa-user"></i> 我的预约
+        </a>
+    </li>
+</ul>
+
+<div class="card">
+    <div class="card-body p-0">
+        {% if reservations %}
+        <div class="table-responsive">
+            <table class="table table-hover table-striped">
+                <thead class="thead-light">
+                    <tr>
+                        <th>预约编号</th>
+                        <th>车辆信息</th>
+                        <th>司机</th>
+                        <th>使用时间</th>
+                        <th>目的地</th>
+                        <th>申请人</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for res in reservations %}
+                    <tr>
+                        <td>{{ res.reservation_number|default:'-' }}</td>
+                        <td>
+                            <a href="{% url 'vehicle_management:reservation_detail' pk=res.pk %}">
+                                <strong>{{ res.vehicle.plate_number }}</strong>
+                                <br>
+                                <small class="text-muted">
+                                    {{ res.vehicle.brand }} {{ res.vehicle.model }}
+                                </small>
+                            </a>
+                        </td>
+                        <td>
+                            {% if res.driver %}
+                            {{ res.driver.employee.name }}
+                            <br>
+                            <small class="text-muted">
+                                {{ res.driver.employee.phone }}
+                            </small>
+                            {% else %}
+                            <span class="text-muted">自行驾驶</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <i class="far fa-clock"></i> 
+                            {{ res.start_time|date:"Y-m-d H:i" }}
+                            <br>
+                            <small class="text-muted">
+                                至 {{ res.end_time|date:"Y-m-d H:i" }}
+                            </small>
+                        </td>
+                        <td>{{ res.destination|default:'-' }}</td>
+                        <td>{{ res.applicant.name }}</td>
+                        <td>
+                            <span class="status-badge 
+                                {% if res.status == 'pending' %}status-pending
+                                {% elif res.status == 'approved' %}status-pending
+                                {% elif res.status == 'in_use' %}status-pending
+                                {% elif res.status == 'completed' %}status-approved
+                                {% elif res.status == 'rejected' %}status-rejected
+                                {% elif res.status == 'cancelled' %}status-cancelled{% endif %}">
+                                {{ res.get_status_display }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="btn-group">
+                                <a href="{% url 'vehicle_management:reservation_detail' pk=res.pk %}" 
+                                   class="btn btn-sm btn-outline-primary" title="查看详情">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                {% if res.status == 'pending' %}
+                                    {% if user.has_perm %}
+                                    <a href="{% url 'vehicle_management:reservation_approve' pk=res.pk %}" 
+                                       class="btn btn-sm btn-outline-success" title="审批">
+                                        <i class="fas fa-check-double"></i>
+                                    </a>
+                                    {% endif %}
+                                {% endif %}
+                                {% if res.status == 'approved' %}
+                                <a href="#" class="btn btn-sm btn-outline-info" title="扫码核验">
+                                    <i class="fas fa-qrcode"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        
+        {% if reservations.has_other_pages %}
+        <nav aria-label="Page navigation" class="mt-4 p-3">
+            <ul class="pagination justify-content-center">
+                {% if reservations.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page=1{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-double-left"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ reservations.previous_page_number }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+                
+                {% for num in reservations.paginator.page_range %}
+                    {% if reservations.number == num %}
+                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                    {% elif num > reservations.number|add:'-3' and num < reservations.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if reservations.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ reservations.next_page_number }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-right"></i>
+                    </a>
+                </li>
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ reservations.paginator.num_pages }}{% if request.GET.keyword %}&keyword={{ request.GET.keyword }}{% endif %}">
+                        <i class="fas fa-angle-double-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-car text-muted fa-4x mb-3"></i>
+            <p class="text-muted">暂无预约记录</p>
+            <a href="{% url 'vehicle_management:reservation_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> 预约车辆
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
